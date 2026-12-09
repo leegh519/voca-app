@@ -261,7 +261,7 @@ test("문법 문제 순서, 응답과 점수를 복원하고 바뀐 문제는 �
   );
 });
 
-test("누적 복습은 40→80→120개로 늘며 이전 단어도 다시 확인한다", () => {
+test("암기 완료는 40→80→120개로 확장해도 유지되어 카드와 테스트에서 제외된다", () => {
   const source = Array.from({ length: 120 }, (_, i) => ({ ...words[0], id: `word-${i}` }));
   let round = { limit: 40, knownIds: [] as string[] };
   for (const limit of [40, 80]) {
@@ -270,8 +270,9 @@ test("누적 복습은 40→80→120개로 늘며 이전 단어도 다시 확인
     assert.equal(partial.limit, limit);
     round = updateCumulativeRound(source, partial, ids);
     assert.equal(round.limit, limit + 40);
-    assert.deepEqual(round.knownIds, []);
-    assert.equal(prepareFlashcards(source.slice(0, round.limit), round.knownIds, null).queue.length, limit + 40);
+    assert.deepEqual(round.knownIds, ids);
+    assert.equal(prepareFlashcards(source.slice(0, round.limit), round.knownIds, null).queue.length, 40);
+    assert.equal(prepareWordStudy(source.slice(0, round.limit), round.knownIds, null, "meaning").queue.length, 40);
   }
   const complete = updateCumulativeRound(source, round, source.map((word) => word.id));
   assert.equal(complete.limit, 120);
@@ -302,7 +303,7 @@ test("하루 단어는 마지막부터 역순으로 40개씩 누적하며 원본
   let round = updateCumulativeRound(reversed, { limit: 40, knownIds: [] }, reversed.slice(0, 40).map((word) => word.id));
   assert.equal(round.limit, 80);
   assert.equal(reversed.slice(0, round.limit).at(-1)?.id, "word-21");
-  assert.deepEqual(round.knownIds, []);
+  assert.deepEqual(round.knownIds, reversed.slice(0, 40).map((word) => word.id));
   assert.notEqual(cumulativeSourceKey(1, original), cumulativeSourceKey(1, reversed));
   assert.deepEqual(reverseTextbookWords(original.slice(0, 7)).map((word) => word.id),
     ["word-7", "word-6", "word-5", "word-4", "word-3", "word-2", "word-1"]);

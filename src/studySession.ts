@@ -390,7 +390,7 @@ export function updateCumulativeRound(
   const active = words.slice(0, round.limit);
   const known = new Set(knownIds);
   if (active.length > 0 && round.limit < words.length && active.every((word) => known.has(word.id))) {
-    return { limit: round.limit + CUMULATIVE_BATCH_SIZE, knownIds: [] };
+    return { limit: round.limit + CUMULATIVE_BATCH_SIZE, knownIds: [...known].filter((id) => active.some((word) => word.id === id)) };
   }
   return { limit: round.limit, knownIds: [...new Set(knownIds)].filter((id) => active.some((word) => word.id === id)) };
 }

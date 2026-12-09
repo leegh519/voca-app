@@ -403,7 +403,7 @@ export default function App() {
             </div>
             {scope === "textbook" && filteredWords.length > 0 && (
               <div className="cumulative-progress" role="status">
-                <strong>누적 복습 · {filteredWords.length}–{filteredWords.length - words.length + 1} / {filteredWords.length}단어</strong>
+                <strong>미암기 {words.filter((word) => !knownIds.includes(word.id)).length}개 · {filteredWords.length}–{filteredWords.length - words.length + 1} / {filteredWords.length}단어</strong>
                 <button type="button" onClick={() => {
                   setCumulativeStudy((previous) => ({ ...previous, [cumulativeKey]: { limit: CUMULATIVE_BATCH_SIZE, knownIds: [] } }));
                   setStudyRevision((value) => value + 1);
@@ -627,6 +627,10 @@ function Study({
     );
   }
   function toggleKnown() {
+    if (section === "textbook" && !knownWords.has(current.id)) {
+      setQueue((previous) => previous.filter((word) => word.id !== current.id));
+      setFlipped(false);
+    }
     setKnownIds((previous) =>
       previous.includes(current.id)
         ? previous.filter((id) => id !== current.id)
@@ -694,6 +698,13 @@ function Study({
                 </span>
               </div>
               <p>{word.meaning}</p>
+              {section === "textbook" && (
+                <button type="button" aria-pressed={knownWords.has(word.id)} onClick={() => setKnownIds((previous) =>
+                  previous.includes(word.id) ? previous.filter((id) => id !== word.id) : [...previous, word.id]
+                )}>
+                  {knownWords.has(word.id) ? "암기 완료 ✓ · 해제" : "암기 완료"}
+                </button>
+              )}
               {word.example && (
                 <p className="example-small" lang="en">
                   {word.example}
@@ -936,7 +947,7 @@ function Study({
               aria-pressed={knownWords.has(current.id)}
               onClick={toggleKnown}
             >
-              {knownWords.has(current.id) ? "아는 단어 ✓" : "아는 단어"}
+              {section === "textbook" ? "암기 완료" : knownWords.has(current.id) ? "아는 단어 ✓" : "아는 단어"}
             </button>
             <button
               disabled={index === 0}
