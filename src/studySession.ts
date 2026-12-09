@@ -184,6 +184,11 @@ export function loadMasteredWordIds(source: StudyWord[]): string[] {
 export function saveMasteredWordIds(ids: string[]) {
   write("voca-app.mastered-word-ids.v1", ids);
 }
+export function selectStudyWords(source: StudyWord[], masteredIds: string[], mode: Mode): StudyWord[] {
+  if (mode === "list") return source;
+  const mastered = new Set(masteredIds);
+  return source.filter((word) => !mastered.has(word.id));
+}
 export function prepareFlashcards(
   source: StudyWord[],
   knownIds: string[],

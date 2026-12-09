@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  selectStudyWords,
+  loadMasteredWordIds,
+  saveMasteredWordIds,
   loadNavigation,
   loadCumulativeStudy,
   saveCumulativeStudy,
@@ -330,3 +333,20 @@ test("하루 단어는 마지막부터 역순으로 40개씩 누적하며 원본
   assert.equal(prepareFlashcards(remaining, [], null).queue.length,40);
   assert.equal(prepareWordStudy(remaining, [], null, "meaning").queue.length,40);
  });
+
+test("추가 단어 암기 완료는 저장 후 아는 단어 초기화와 무관하게 모든 학습에서 제외되고 목록에서 복구된다", () => {
+  const source: StudyWord[] = words.map((word, i) => ({...word, id:`extra-mastered-${i}`, group:"extra", example:"Public services matter.", exampleMeaning:"공공 서비스는 중요하다."}));
+  saveMasteredWordIds([source[0].id]);
+  saveKnownWordIds({textbook:[], extra:[source[1].id], bookmarks:[]});
+  saveKnownWordIds({textbook:[], extra:[], bookmarks:[]});
+  const restored = loadMasteredWordIds(source);
+  assert.deepEqual(restored,[source[0].id]);
+  for (const mode of ["cards","meaning","example"] as const) {
+    const active = selectStudyWords(source, restored, mode);
+    const session = prepareWordStudy(active, [], null, mode);
+    assert.deepEqual(session.queue.map((word) => word.id),[source[1].id]);
+  }
+  assert.equal(selectStudyWords(source, restored, "list").length,2);
+  saveMasteredWordIds([]);
+  assert.equal(prepareFlashcards(selectStudyWords(source,loadMasteredWordIds(source),"cards"),[],null).queue.length,2);
+});

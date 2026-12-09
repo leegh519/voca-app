@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import {
   CUMULATIVE_BATCH_SIZE,
+  selectStudyWords,
   loadMasteredWordIds,
   saveMasteredWordIds,
   loadKnownWordIds,
@@ -173,7 +174,7 @@ export default function App() {
   const words = useMemo(
     () => {
       const active = scope === "textbook" ? orderedWords.slice(0, round.limit) : orderedWords;
-      return mode === "list" ? active : active.filter((word) => !masteredIds.includes(word.id));
+      return selectStudyWords(active, masteredIds, mode);
     },
     [scope, orderedWords, round.limit, mode, masteredIds],
   );
@@ -382,6 +383,12 @@ export default function App() {
         {(section === "extra" || section === "grammar") && (
           <div className="desktop-registration">
             <ContentRegistration key={section} kind={section} signedIn={signedIn} onAdded={handleContentAdded} />
+          </div>
+        )}
+        {section === "extra" && (
+          <div className="cumulative-progress" role="status">
+            <strong>암기 완료 {selectedWords.filter((word) => masteredIds.includes(word.id)).length}개 · 남은 단어 {selectedWords.filter((word) => !masteredIds.includes(word.id)).length}개</strong>
+            <span>카드의 북마크 아래 ‘암기 완료’를 누르면 다시 출제하지 않아요. 해제는 단어 목록에서 할 수 있어요.</span>
           </div>
         )}
         {!isGrammar && (
