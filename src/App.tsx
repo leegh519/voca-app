@@ -7,6 +7,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import {
   CUMULATIVE_BATCH_SIZE,
+  loadMasteredWordIds,
+  saveMasteredWordIds,
   loadKnownWordIds,
   loadCumulativeStudy,
   saveCumulativeStudy,
@@ -103,6 +105,7 @@ export default function App() {
     setUserContent(content);
     setKnownIdsByScope(loadKnownWordIds(contentWords));
     setBookmarkedIds(loadBookmarkedWordIds(contentWords));
+    setMasteredIds(loadMasteredWordIds(contentWords));
     setCumulativeStudy(loadCumulativeStudy());
     setStudyRevision((value) => value + 1);
   }
@@ -134,6 +137,8 @@ export default function App() {
     loadBookmarkedWordIds(allWords),
   );
   useEffect(() => saveBookmarkedWordIds(bookmarkedIds), [bookmarkedIds]);
+  const [masteredIds, setMasteredIds] = useState(() => loadMasteredWordIds(allWords));
+  useEffect(() => saveMasteredWordIds(masteredIds), [masteredIds]);
   const [warning, setWarning] = useState(saved.warning);
   const [wordListPreferences, setWordListPreferences] = useState(
     loadWordListPreferences,
@@ -166,8 +171,11 @@ export default function App() {
   const cumulativeKey = cumulativeSourceKey(day, orderedWords);
   const round = cumulativeStudy[cumulativeKey] ?? { limit: CUMULATIVE_BATCH_SIZE, knownIds: [] };
   const words = useMemo(
-    () => scope === "textbook" ? orderedWords.slice(0, round.limit) : orderedWords,
-    [scope, orderedWords, round.limit],
+    () => {
+      const active = scope === "textbook" ? orderedWords.slice(0, round.limit) : orderedWords;
+      return mode === "list" ? active : active.filter((word) => !masteredIds.includes(word.id));
+    },
+    [scope, orderedWords, round.limit, mode, masteredIds],
   );
   const knownIds = scope === "textbook" ? round.knownIds : knownIdsByScope[scope];
   const setKnownIds: Dispatch<SetStateAction<string[]>> = (update) => {
@@ -175,7 +183,7 @@ export default function App() {
       setCumulativeStudy((previous) => {
         const current = previous[cumulativeKey] ?? { limit: CUMULATIVE_BATCH_SIZE, knownIds: [] };
         const ids = typeof update === "function" ? update(current.knownIds) : update;
-        return { ...previous, [cumulativeKey]: updateCumulativeRound(orderedWords, current, ids) };
+        return { ...previous, [cumulativeKey]: updateCumulativeRound(orderedWords, current, ids, masteredIds) };
       });
     } else {
       setKnownIdsByScope((previous) => ({
@@ -184,6 +192,14 @@ export default function App() {
       }));
     }
   };
+  useEffect(() => {
+    if (scope !== "textbook") return;
+    setCumulativeStudy((previous) => {
+      const current = previous[cumulativeKey] ?? { limit: CUMULATIVE_BATCH_SIZE, knownIds: [] };
+      const next = updateCumulativeRound(orderedWords, current, current.knownIds, masteredIds);
+      return next.limit === current.limit ? previous : { ...previous, [cumulativeKey]: next };
+    });
+  }, [scope, cumulativeKey, orderedWords, masteredIds, round.limit]);
   const label = isGrammar
     ? "문법 O/X"
     : scope === "textbook"
@@ -403,7 +419,7 @@ export default function App() {
             </div>
             {scope === "textbook" && filteredWords.length > 0 && (
               <div className="cumulative-progress" role="status">
-                <strong>미암기 {words.filter((word) => !knownIds.includes(word.id)).length}개 · {filteredWords.length}–{filteredWords.length - words.length + 1} / {filteredWords.length}단어</strong>
+                <strong>미암기 {words.filter((word) => !knownIds.includes(word.id)).length}개 · {filteredWords.length}–{Math.max(1, filteredWords.length - round.limit + 1)} / {filteredWords.length}단어</strong>
                 <button type="button" onClick={() => {
                   setCumulativeStudy((previous) => ({ ...previous, [cumulativeKey]: { limit: CUMULATIVE_BATCH_SIZE, knownIds: [] } }));
                   setStudyRevision((value) => value + 1);
@@ -439,7 +455,13 @@ export default function App() {
           </div>
         ) : (
           <div id="study-panel" role="tabpanel" aria-labelledby={`tab-${mode}`}>
-            {!words.length ? (
+            {!words.length && orderedWords.length > 0 ? (
+              <div className="empty" role="status">
+                <h3>암기 완료!</h3>
+                <p>남은 학습 단어가 없습니다. 단어 목록에서 암기 완료를 해제하면 다시 학습할 수 있어요.</p>
+                <button type="button" onClick={() => setMode("list")}>단어 목록 보기</button>
+              </div>
+            ) : !words.length ? (
               <div className="empty">
                 <span className="empty-icon">Aa</span>
                 <h3>
@@ -475,6 +497,8 @@ export default function App() {
                 setKnownIds={setKnownIds}
                 bookmarkedIds={bookmarkedIds}
                 setBookmarkedIds={setBookmarkedIds}
+                masteredIds={masteredIds}
+                setMasteredIds={setMasteredIds}
               />
             )}
           </div>
@@ -500,6 +524,8 @@ function Study({
   setKnownIds,
   bookmarkedIds,
   setBookmarkedIds,
+  masteredIds,
+  setMasteredIds,
 }: {
   words: StudyWord[];
   section: Scope;
@@ -511,6 +537,8 @@ function Study({
   setKnownIds: Dispatch<SetStateAction<string[]>>;
   bookmarkedIds: string[];
   setBookmarkedIds: Dispatch<SetStateAction<string[]>>;
+  masteredIds: string[];
+  setMasteredIds: Dispatch<SetStateAction<string[]>>;
 }) {
   const [initial] = useState(() =>
     loadWordSession(wordSessionKey(section, day, mode), words, mode),
@@ -627,10 +655,6 @@ function Study({
     );
   }
   function toggleKnown() {
-    if (section === "textbook" && !knownWords.has(current.id)) {
-      setQueue((previous) => previous.filter((word) => word.id !== current.id));
-      setFlipped(false);
-    }
     setKnownIds((previous) =>
       previous.includes(current.id)
         ? previous.filter((id) => id !== current.id)
@@ -698,13 +722,11 @@ function Study({
                 </span>
               </div>
               <p>{word.meaning}</p>
-              {section === "textbook" && (
-                <button type="button" aria-pressed={knownWords.has(word.id)} onClick={() => setKnownIds((previous) =>
-                  previous.includes(word.id) ? previous.filter((id) => id !== word.id) : [...previous, word.id]
-                )}>
-                  {knownWords.has(word.id) ? "암기 완료 ✓ · 해제" : "암기 완료"}
-                </button>
-              )}
+              <button type="button" aria-pressed={masteredIds.includes(word.id)} onClick={() => setMasteredIds((previous) =>
+                previous.includes(word.id) ? previous.filter((id) => id !== word.id) : [...previous, word.id]
+              )}>
+                {masteredIds.includes(word.id) ? "암기 완료 ✓ · 해제" : "암기 완료"}
+              </button>
               {word.example && (
                 <p className="example-small" lang="en">
                   {word.example}
@@ -872,6 +894,13 @@ function Study({
             >
               <Bookmark aria-hidden="true" size={17} strokeWidth={2} />
             </button>
+            <button type="button" className="mastered-card-button" aria-label={`${current.word} 암기 완료`}
+              onClick={(event) => {
+                event.stopPropagation();
+                setMasteredIds((previous) => [...new Set([...previous, current.id])]);
+              }}>
+              암기 완료
+            </button>
             <span className="eyebrow">{flipped ? "MEANING" : "WORD"}</span>
             <strong lang={flipped ? "ko" : "en"}>
               {flipped ? current.meaning : current.word}
@@ -921,6 +950,13 @@ function Study({
             >
               <Bookmark aria-hidden="true" size={17} strokeWidth={2} />
             </button>
+            <button type="button" className="mastered-card-button" aria-label={`${current.word} 암기 완료`}
+              onClick={(event) => {
+                event.stopPropagation();
+                setMasteredIds((previous) => [...new Set([...previous, current.id])]);
+              }}>
+              암기 완료
+            </button>
             <span className="eyebrow">{flipped ? "MEANING" : "WORD"}</span>
             <PagedText
               cardBack={flipped}
@@ -947,7 +983,7 @@ function Study({
               aria-pressed={knownWords.has(current.id)}
               onClick={toggleKnown}
             >
-              {section === "textbook" ? "암기 완료" : knownWords.has(current.id) ? "아는 단어 ✓" : "아는 단어"}
+              {knownWords.has(current.id) ? "아는 단어 ✓" : "아는 단어"}
             </button>
             <button
               disabled={index === 0}

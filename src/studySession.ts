@@ -175,6 +175,15 @@ export function loadBookmarkedWordIds(source: StudyWord[]): string[] {
 export function saveBookmarkedWordIds(ids: string[]) {
   write(BOOKMARKED_WORD_IDS_KEY, ids);
 }
+export function loadMasteredWordIds(source: StudyWord[]): string[] {
+  const saved = read("voca-app.mastered-word-ids.v1");
+  if (!Array.isArray(saved) || !saved.every((id) => typeof id === "string")) return [];
+  const ids = new Set(source.map((word) => word.id));
+  return [...new Set(saved)].filter((id) => ids.has(id));
+}
+export function saveMasteredWordIds(ids: string[]) {
+  write("voca-app.mastered-word-ids.v1", ids);
+}
 export function prepareFlashcards(
   source: StudyWord[],
   knownIds: string[],
@@ -385,12 +394,12 @@ export function saveCumulativeStudy(value: CumulativeStudy) {
   write(CUMULATIVE_KEY, value);
 }
 export function updateCumulativeRound(
-  words: StudyWord[], round: CumulativeRound, knownIds: string[],
+  words: StudyWord[], round: CumulativeRound, knownIds: string[], masteredIds: string[] = [],
 ): CumulativeRound {
   const active = words.slice(0, round.limit);
-  const known = new Set(knownIds);
+  const known = new Set([...knownIds, ...masteredIds]);
   if (active.length > 0 && round.limit < words.length && active.every((word) => known.has(word.id))) {
-    return { limit: round.limit + CUMULATIVE_BATCH_SIZE, knownIds: [...known].filter((id) => active.some((word) => word.id === id)) };
+    return { limit: round.limit + CUMULATIVE_BATCH_SIZE, knownIds: [] };
   }
   return { limit: round.limit, knownIds: [...new Set(knownIds)].filter((id) => active.some((word) => word.id === id)) };
 }

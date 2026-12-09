@@ -1363,3 +1363,13 @@ select {
   .study-cards { overflow-y: auto; }
   .study-cards .mobile-card { min-height: 160px; }
 }
+
+.mastered-card-button {
+  position: absolute;
+  top: 52px;
+  left: 10px;
+  z-index: 2;
+  padding: 6px 8px;
+  min-height: 34px;
+  font-size: 0.875rem;
+}
